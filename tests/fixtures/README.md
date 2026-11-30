@@ -1,0 +1,1 @@
+The HTTP upload test uses the 1411 × 1411 fundus photograph by Mikael Häggström, released under CC0 1.0. [scikit-image sample attribution](https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.retina) · [Original fixture bytes in scikit-image v0.24.0](https://raw.githubusercontent.com/scikit-image/scikit-image/v0.24.0/skimage/data/retina.jpg)

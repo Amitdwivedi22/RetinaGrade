@@ -1,0 +1,32 @@
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "retinagrade-ml"
+version = "0.1.0"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+  "torch==2.5.1", "torchvision==0.20.1", "numpy==1.26.4",
+  "opencv-python-headless==4.10.0.84", "scikit-learn==1.5.2", "pillow==12.3.0", "matplotlib==3.9.4",
+  "fastapi==0.115.6", "uvicorn==0.34.0", "pydantic==2.10.4"
+]
+[dependency-groups]
+dev = ["pytest==8.3.4", "httpx==0.28.1"]
+
+[project.scripts]
+retinagrade-validate = "retinagrade_ml.cli:validate"
+retinagrade-train = "retinagrade_ml.cli:train"
+retinagrade-evaluate = "retinagrade_ml.cli:evaluate"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/retinagrade_ml"]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform != 'darwin'" }]
+torchvision = [{ index = "pytorch-cpu", marker = "sys_platform != 'darwin'" }]

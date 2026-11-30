@@ -1,0 +1,212 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum AnalysisStatus {
+  AWAITING_MODEL
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model User {
+  id           String       @id @default(cuid())
+  email        String       @unique
+  displayName  String
+  organization String?
+  passwordHash String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  sessions     Session[]
+  images       ImageAsset[]
+  analyses     Analysis[]
+  ownedAuditEvents AuditEvent[] @relation("AuditOwner")
+  actedAuditEvents AuditEvent[] @relation("AuditActor")
+}
+
+model Session {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+model ImageAsset {
+  id           String     @id @default(cuid())
+  ownerId      String
+  storageKey   String     @unique
+  checksumSha256 String?
+  originalName String
+  mimeType     String
+  byteSize     Int
+  width        Int
+  height       Int
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  owner        User       @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  analyses     Analysis[]
+
+  @@unique([id, ownerId])
+  @@index([ownerId, createdAt, id])
+}
+
+model Analysis {
+  id             String         @id @default(cuid())
+  ownerId        String
+  imageAssetId   String
+  subjectRef     String?
+  clientRequestId String?
+  status         AnalysisStatus @default(AWAITING_MODEL)
+  grade          Int?
+  confidence     Float?
+  probabilities  Json?
+  revision       Int            @default(0)
+  modelMetadataId String?
+  modelMetadata  ModelMetadata? @relation(fields: [modelMetadataId], references: [id], onDelete: Restrict)
+  preprocessingVersion String?
+  probabilityCalibration String?
+  inferenceDurationMs Float?
+  successfulAttemptId String? @unique
+  job AnalysisJob?
+  explanation ExplanationArtifact?
+  modelVersion   String?
+  failureMessage String?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  owner          User           @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  image          ImageAsset     @relation(fields: [imageAssetId, ownerId], references: [id, ownerId], onDelete: Restrict)
+
+  @@index([ownerId, createdAt, id])
+  @@index([ownerId, status, createdAt, id])
+  @@unique([ownerId, clientRequestId])
+  @@index([imageAssetId, ownerId])
+  @@index([modelMetadataId])
+}
+
+// Transactional outbox: deleting a record must not lose track of its file.
+model FileDeletion {
+  id         String   @id @default(cuid())
+  storageKey String   @unique
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt, id])
+}
+
+// Versions are immutable through the registration service, never model activation.
+model ModelMetadata {
+  id                   String @id @default(cuid())
+  name                 String
+  version              String
+  preprocessingVersion String
+  classMapping         Json
+  artifactSha256       String?
+  createdAt            DateTime @default(now())
+  analyses             Analysis[]
+
+  @@unique([name, version])
+}
+
+enum AuditAction {
+  USER_REGISTERED
+  SESSION_CREATED
+  SESSION_REVOKED
+  PROFILE_UPDATED
+  PASSWORD_CHANGED
+  SESSIONS_REVOKED
+  MODEL_REGISTERED
+  IMAGE_CREATED
+  IMAGE_ACCESSED
+  IMAGE_DELETED
+  IMAGE_CHECKSUM_BACKFILLED
+  ANALYSIS_CREATED
+  ANALYSIS_RETRY_REQUESTED
+  ANALYSIS_REPORT_EXPORTED
+  ANALYSIS_DELETED
+  ANALYSIS_TRANSITIONED
+}
+
+enum AuditResource {
+  USER
+  SESSION
+  MODEL
+  IMAGE
+  ANALYSIS
+}
+
+// Historical resource IDs intentionally survive resource deletion.
+model AuditEvent {
+  id           String @id @default(cuid())
+  action       AuditAction
+  resourceType AuditResource
+  resourceId   String
+  actorId      String?
+  ownerId      String?
+  actor        User? @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  owner        User? @relation("AuditOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  requestId    String?
+  fromStatus   AnalysisStatus?
+  toStatus     AnalysisStatus?
+  revision     Int?
+  failureCode  String?
+  createdAt    DateTime @default(now())
+
+  @@index([ownerId, createdAt, id])
+  @@index([actorId, createdAt, id])
+  @@index([resourceType, resourceId, createdAt, id])
+}
+
+// Durable reservation created before publication; only offline maintenance reclaims abandoned keys.
+model UploadPublication {
+  id             String @id @default(cuid())
+  storageKey     String @unique
+  checksumSha256 String
+  createdAt      DateTime @default(now())
+
+  @@index([createdAt, id])
+}
+
+model AnalysisJob {
+  id String @id @default(cuid())
+  analysisId String @unique
+  analysis Analysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  modelMetadataId String
+  state String @default("READY")
+  attempts Int @default(0)
+  maxAttempts Int @default(3)
+  availableAt DateTime @default(now())
+  leaseToken String?
+  leaseExpiresAt DateTime?
+  heartbeatAt DateTime?
+  attemptId String?
+  failureCode String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([state, availableAt])
+  @@index([state, leaseExpiresAt])
+}
+model ExplanationArtifact {
+  id String @id @default(cuid())
+  analysisId String @unique
+  analysis Analysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  storageKey String @unique
+  checksumSha256 String
+  width Int
+  height Int
+  byteSize Int
+  method String
+}

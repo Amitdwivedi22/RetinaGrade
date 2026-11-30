@@ -1,0 +1,9 @@
+# Reporting and audit
+
+The authenticated dashboard counts only the signed-in owner's records. Pending combines awaiting, queued and processing statuses; prediction and grade counts include completed records with a stored grade. Stored scores are uncalibrated and do not establish clinical accuracy. The model remains disconnected while the worker is unfinished; configuration alone is not evidence of availability.
+
+`GET /api/analyses/{id}/report` generates an in-memory PDF for an owned record, including missing results and available provenance. The response is private and non-cacheable, and no temporary report file is created. A successful report audit records an export prepared for delivery, not proof that the browser saved the file. Unknown and foreign records both return 404.
+
+Login and logout use session-created and session-revoked audit events. Image creation, authorized image access, image deletion, analysis creation, eligible retry requests, analysis deletion, and report exports are recorded with the owner, actor, resource ID, server request ID and time where available. An audit failure prevents the corresponding audited operation or delivery. Partial image transfers can still occur after an access event is committed. Audit rows never contain passwords, tokens, raw images, subjects, or predictions. Unauthorized requests do not create these events.
+
+Audit records are retained indefinitely until an administrator performs a deliberate purge. No application endpoint reads, edits, or deletes audit rows; restrict SQLite files and backups to authorized operators. Backup copies retain events separately and must be included in any retention procedure. Database administrators can modify the underlying file; this is not tamper-proof storage. High-volume image reads can increase database writes and contention.
